@@ -1,0 +1,1214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>火路三角</title>
+<style>
+  :root {
+    color-scheme: dark;
+    color: #f6eddc;
+    background: #101114;
+    font: 16px/1.5 "PingFang SC", "Microsoft YaHei", sans-serif;
+    --surface: #18191d;
+    --border: #333237;
+    --text-dim: #b0a99e;
+    --gold: #ffc372;
+    --extra: #98c5ff;
+    --display: "Songti SC", STSong, "Noto Serif CJK SC", "SimSun", serif;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(ellipse at 45% -25%, #322620, transparent 64%), #101114;
+  }
+  button { font: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+  button:disabled { cursor: default; }
+  h1, h2, p { margin: 0; }
+
+  .game {
+    width: min(100% - 72px, 1248px);
+    max-width: max(925px, calc(124.6svh + 42px));
+    margin: 0 auto;
+    padding: 35px 0 28px;
+  }
+  .masthead {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 0 2px 25px;
+  }
+  .masthead h1 {
+    color: #f9e4bd;
+    font: 800 clamp(41px, 4.1vw, 62px)/1.04 var(--display);
+    letter-spacing: .06em;
+    text-shadow: 0 2px 21px #ff9f442c;
+  }
+  .masthead p { margin-top: 9px; color: var(--text-dim); font-size: .9rem; }
+  .levels {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 3px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: #121215;
+  }
+  .levels button {
+    min-width: 71px;
+    min-height: 37px;
+    padding: 0 11px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    color: var(--text-dim);
+    background: transparent;
+    font-size: .88rem;
+  }
+  .levels button:not(:disabled):hover { color: #fff3dd; background: #272328; }
+  .levels button[aria-pressed="true"] {
+    color: #ffd28c;
+    border-color: #5e4331;
+    background: #382b23;
+  }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 17px; align-items: start; }
+  .stage {
+    overflow: hidden;
+    border: 1px solid #393437;
+    border-radius: 16px;
+    background: #17171b;
+    box-shadow: 0 20px 65px #0005;
+  }
+  .field {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    aspect-ratio: 860 / 690;
+    background:
+      linear-gradient(0deg, #181619 0 11.3%, transparent 11.5%),
+      radial-gradient(ellipse at 50% 40%, #3b302c 0%, #26252a 46%, #14151a 85%);
+  }
+  .field::before {
+    position: absolute;
+    inset: 0;
+    content: "";
+    pointer-events: none;
+    background:
+      repeating-linear-gradient(0deg, transparent 0 45px, #fff 46px 47px),
+      repeating-linear-gradient(90deg, transparent 0 45px, #fff 46px 47px);
+    opacity: .028;
+    mask-image: linear-gradient(transparent 3%, #000 45%, transparent 86%);
+  }
+  #board, .tiles { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .tiles { pointer-events: none; }
+  .tile {
+    position: absolute;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    pointer-events: auto;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tile:focus-visible { outline: none; }
+  .tiles[data-locked] .tile { cursor: default; }
+  .source-label {
+    position: absolute;
+    pointer-events: none;
+    transform: translate(-50%, calc(-100% - 12px));
+    color: #ffd69b;
+    border: 1px solid #9b6136;
+    background: #2b1b15ed;
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-size: .69rem;
+    white-space: nowrap;
+    box-shadow: 0 2px 10px #030202;
+  }
+  .stage-footer {
+    min-height: 47px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 5px 14px;
+    padding: 10px 18px;
+    border-top: 1px solid #343035;
+    background: #1b1a1d;
+    color: #c9bfb2;
+    font-size: .77rem;
+  }
+  .legend, .key { display: flex; align-items: center; gap: 8px; }
+  .legend { gap: 16px; flex-wrap: wrap; }
+  [hidden] { display: none !important; }
+  .mark { display: inline-block; width: 11px; height: 11px; flex: 0 0 auto; }
+  .mark.goal { border: 1px solid #ffa943; background: #a2632d92; border-radius: 2px; }
+  .mark.origin {
+    width: 8px; height: 8px; margin-inline: 2px;
+    border-radius: 50%; background: #ffd084; box-shadow: 0 0 9px #ff8028;
+  }
+  .mark.extra { background: #6d9ddd60; border: 1px solid var(--extra); border-radius: 2px; }
+
+  .sidebar { display: grid; gap: 13px; }
+  .panel {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: var(--surface);
+  }
+  .panel h2 { font-size: .96rem; font-weight: 600; }
+  .target { padding: 17px 17px 13px; }
+  .target-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .target-heading span { color: var(--gold); font-size: .79rem; font-variant-numeric: tabular-nums; }
+  .target-preview {
+    display: grid;
+    place-items: center;
+    margin-top: 13px;
+    border-radius: 8px;
+    background: radial-gradient(ellipse at 50% 76%, #2c241e, #1c1c21 75%);
+    border: 1px solid #2e2b30;
+  }
+  #preview { display: block; width: 100%; height: 137px; }
+  .rules { padding: 15px 17px; }
+  .rules p { margin-top: 10px; color: #c4bcaf; font-size: .82rem; }
+  .rules strong { color: #f4e2c8; font-weight: 600; }
+  .rule-row { display: flex; gap: 9px; align-items: baseline; }
+  .rule-number { color: var(--gold); font: 600 .75rem/1 system-ui, sans-serif; flex: 0 0 14px; }
+  .actions { padding: 14px 16px 15px; }
+  .status { min-height: 53px; }
+  .status strong { display: block; font-size: .92rem; font-weight: 600; }
+  .status p { color: var(--text-dim); font-size: .77rem; margin-top: 2px; min-height: 19px; }
+  .status[data-state="success"] strong { color: #ffd081; }
+  .status[data-state="incorrect"] strong { color: #ffc68a; }
+  #submit, .secondary button {
+    min-height: 43px;
+    border-radius: 7px;
+    font-size: .88rem;
+  }
+  #submit {
+    display: block;
+    width: 100%;
+    border: 1px solid #ffcd90;
+    background: linear-gradient(180deg, #ffd091, #f5ad59);
+    color: #271407;
+    font-weight: 730;
+    box-shadow: inset 0 1px 0 #fff8, 0 4px 12px #ff9c201a;
+  }
+  #submit:hover:not(:disabled) { background: #ffdb9f; }
+  #submit:disabled { opacity: .68; }
+  .secondary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .secondary button {
+    border: 1px solid #3b3739;
+    background: #222126;
+    color: #e4dacb;
+  }
+  .secondary button:hover:not(:disabled) { background: #302b2f; border-color: #685243; }
+  .secondary button:disabled { color: #858079; }
+  .turns { color: var(--text-dim); padding-left: 1px; white-space: nowrap; }
+  .turns output { color: #ffe1b8; font-variant-numeric: tabular-nums; padding-right: 2px; }
+
+  @media (max-width: 1020px) {
+    .game { width: calc(100% - 42px); }
+    .layout { grid-template-columns: minmax(0, 1fr) 263px; gap: 12px; }
+    .sidebar { gap: 10px; }
+  }
+  @media (max-width: 690px) {
+    .game { width: calc(100% - 24px); padding-top: 20px; }
+    .masthead { align-items: start; flex-direction: column; gap: 14px; padding-bottom: 14px; }
+    .masthead h1 { font-size: clamp(36px, 10vw, 48px); }
+    .masthead p { font-size: .84rem; }
+    .levels { width: 100%; }
+    .levels button { flex: 1; min-width: 0; }
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .sidebar { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+    .actions { order: -1; grid-column: 1 / -1; }
+    .stage-footer { min-height: 38px; padding: 6px 9px; font-size: .7rem; }
+    .legend { gap: 9px; }
+    .key { gap: 4px; }
+    .source-label { transform: translate(-66%, calc(-100% - 6px)); font-size: .62rem; padding: 1px 4px; }
+    .rules, .target { padding: 11px; }
+    .rules p { font-size: .77rem; }
+    #preview { height: 106px; }
+  }
+</style>
+</head>
+<body>
+<main class="game">
+  <header class="masthead">
+    <div>
+      <h1>火路三角</h1>
+      <p>转动三角板，接出指定的燃烧范围。</p>
+    </div>
+    <nav class="levels" aria-label="关卡">
+      <button type="button" data-level="0" aria-pressed="true">5 层</button>
+      <button type="button" data-level="1" aria-pressed="false">7 层</button>
+      <button type="button" data-level="2" aria-pressed="false">9 层</button>
+    </nav>
+  </header>
+  <div class="layout">
+    <section class="stage" aria-label="火柴棋盘">
+      <div class="field">
+        <canvas id="board" width="860" height="690" aria-hidden="true"></canvas>
+        <div class="tiles" role="group" aria-label="可旋转三角板"></div>
+        <span class="source-label" aria-hidden="true">火源</span>
+      </div>
+      <footer class="stage-footer">
+        <div class="legend">
+          <span class="key"><i class="mark origin"></i>唯一火源</span>
+          <span class="key"><i class="mark goal"></i>目标范围</span>
+          <span class="key" id="extra-legend" hidden><i class="mark extra"></i>越界</span>
+        </div>
+        <span class="turns"><output id="moves">0</output>次旋转</span>
+      </footer>
+    </section>
+    <aside class="sidebar" aria-label="本题目标与操作">
+      <section class="panel target">
+        <div class="target-heading">
+          <h2>目标范围</h2>
+          <span id="target-count"></span>
+        </div>
+        <div class="target-preview">
+          <canvas id="preview" width="274" height="137" aria-hidden="true"></canvas>
+        </div>
+      </section>
+      <section class="panel rules">
+        <h2>传火规则</h2>
+        <p class="rule-row"><span class="rule-number">1</span><span>每点一次，三角板<strong>顺时针转 120°</strong>。</span></p>
+        <p class="rule-row"><span class="rule-number">2</span><span>火从<strong>红色火柴头</strong>烧向木尾。木尾在同一顶点接上火柴头，就能继续传火。</span></p>
+        <p class="rule-row"><span class="rule-number">3</span><span>有火柴被点燃就算烧到这一格，燃烧范围要与目标<strong>逐格吻合</strong>。</span></p>
+      </section>
+      <section class="panel actions" aria-label="检验与重置">
+        <div class="status" id="status" role="status" aria-atomic="true">
+          <strong id="status-title">调整火柴路线</strong>
+          <p id="status-detail">排好路线后，点火查看实际燃烧范围。</p>
+        </div>
+        <button type="button" id="submit">点火验证</button>
+        <div class="secondary">
+          <button type="button" id="undo" disabled>撤销一步</button>
+          <button type="button" id="reset" disabled>重置本关</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+<script>
+"use strict";
+
+function makeBoard(size) {
+  const points = [];
+  const triangles = [];
+  const vertex = (row, column) => row * (row + 1) / 2 + column;
+
+  for (let row = 0; row <= size; row++) {
+    for (let column = 0; column <= row; column++) {
+      points.push({ x: column - row / 2, y: row * Math.sqrt(3) / 2 });
+    }
+  }
+  for (let row = 0; row < size; row++) {
+    for (let column = 0; column <= row; column++) {
+      triangles.push({ row, column: 2 * column, vertices: [vertex(row, column), vertex(row + 1, column + 1), vertex(row + 1, column)] });
+      if (column < row) {
+        triangles.push({ row, column: 2 * column + 1, vertices: [vertex(row, column), vertex(row, column + 1), vertex(row + 1, column + 1)] });
+      }
+    }
+  }
+  return { size, points, triangles, vertexCount: points.length, source: vertex(size, 0) };
+}
+
+function spreadFire(board, slots, turns) {
+  const outgoing = Array.from({ length: board.vertexCount }, () => []);
+  const burned = new Uint8Array(board.triangles.length);
+  const ignited = [];
+
+  board.triangles.forEach(({ vertices }, tile) => {
+    slots[tile].forEach((direction, slot) => {
+      if (!direction) return;
+      const edge = (slot + turns[tile]) % 3;
+      const start = vertices[edge];
+      const end = vertices[(edge + 1) % 3];
+      const [head, tail] = direction === 1 ? [start, end] : [end, start];
+      outgoing[head].push({ tile, slot, head, tail });
+    });
+  });
+
+  // Follow a connected branch before returning to other heads at its junction.
+  const visited = new Uint8Array(board.vertexCount);
+  function igniteAt(vertex, incoming) {
+    if (visited[vertex]) return;
+    visited[vertex] = 1;
+    for (const match of outgoing[vertex]) {
+      const index = ignited.length;
+      ignited.push({ ...match, incoming });
+      burned[match.tile] = 1;
+      igniteAt(match.tail, index);
+    }
+  }
+  igniteAt(board.source, -1);
+  return { burned, ignited };
+}
+
+function compareBurn(burned, target) {
+  let matched = 0;
+  let missing = 0;
+  let extra = 0;
+  burned.forEach((value, tile) => {
+    if (target[tile]) {
+      if (value) matched++;
+      else missing++;
+    } else if (value) {
+      extra++;
+    }
+  });
+  return { matched, missing, extra, exact: missing === 0 && extra === 0 };
+}
+const LEVELS = [
+  {
+    size: 5,
+    goal: ["0","000","10000","1110000","111100000"],
+    matches: [
+      ".++",
+      ".+-.--..-",
+      "-.-.+.+..+.+.+.",
+      "-+..+..---...-..+.+.-",
+      "+-.++.+-.+-.-..-....++-.-.+",
+    ],
+  },
+  {
+    size: 7,
+    goal: ["0","000","00000","0010000","111111000","11111110000","1111111110000"],
+    matches: [
+      ".-+",
+      "-+...-.-.",
+      "..--+.-+.--..+-",
+      ".-++.-.+.--.+.-+.+.+-",
+      "--...+.-.-.+++..+--..+.+.+-",
+      ".++-.+-+.+-.--..-.+-..+.++.+-.+-.",
+      ".-+..++..+.-+-..--+.-+.+++.-+.-.+..-+-.",
+    ],
+  },
+  {
+    size: 9,
+    goal: ["0","000","00000","1111000","111110000","11111110000","1111111100000","111111111000000","11111111110000000"],
+    matches: [
+      "+-.",
+      "-.-..-+.-",
+      "+-..-.-..+....+",
+      ".-.-.+-.--.+-.-.+++.+",
+      "+.---..++.-++-.+..+.-++.-.+",
+      "-+.++.-.---..+.-.-..+-..-.-.-+--.",
+      ".+.+.+.++.-+.-.+.++-...+-+...++.-.+.+.-",
+      "-.+-+.-+.-.-.+-.+++....+.++-.+++.+.---..-+-.-",
+      "--..-.--.+.+-...+++-.-.-++.-...---.+--.+.-.-+-.--.-",
+    ],
+  },
+];
+
+const WIDTH = 860;
+const HEIGHT = 690;
+const TURN = 2 * Math.PI / 3;
+const TURN_DURATION = 190;
+const EMBER_DURATION = 210;
+const SMOKE_DURATION = 720;
+const canvas = document.querySelector("#board");
+const ctx = canvas.getContext("2d");
+const preview = document.querySelector("#preview");
+const previewCtx = preview.getContext("2d");
+const tileLayer = document.querySelector(".tiles");
+const levelButtons = [...document.querySelectorAll("[data-level]")];
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const ui = Object.fromEntries(
+  ["target-count", "moves", "extra-legend", "status", "status-title", "status-detail", "submit", "undo", "reset"]
+    .map(id => [id, document.getElementById(id)])
+);
+
+let game;
+let frame = 0;
+
+function mix(start, end, fraction) {
+  return start + (end - start) * fraction;
+}
+
+function between(start, end, fraction) {
+  return { x: mix(start.x, end.x, fraction), y: mix(start.y, end.y, fraction) };
+}
+
+function clamp(value, min = 0, max = 1) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function hash(value) {
+  const bits = Math.imul(value + 1, 0x85ebca6b);
+  return ((bits ^ (bits >>> 15)) >>> 0) / 4294967296;
+}
+
+function polygon(context, points) {
+  context.beginPath();
+  points.forEach(({ x, y }, i) => i ? context.lineTo(x, y) : context.moveTo(x, y));
+  context.closePath();
+}
+
+function stroke(context, start, end, color, width) {
+  context.beginPath();
+  context.moveTo(start.x, start.y);
+  context.lineTo(end.x, end.y);
+  context.strokeStyle = color;
+  context.lineWidth = width;
+  context.stroke();
+}
+
+function glow(context, point, radius, color, middle = "transparent") {
+  const light = context.createRadialGradient(point.x, point.y, 0, point.x, point.y, radius);
+  light.addColorStop(0, color);
+  light.addColorStop(0.38, middle);
+  light.addColorStop(1, "transparent");
+  context.fillStyle = light;
+  context.fillRect(point.x - radius, point.y - radius, 2 * radius, 2 * radius);
+}
+
+function boundaryEdges(board, target) {
+  const edges = new Map();
+  board.triangles.forEach(({ vertices }, tile) => {
+    if (!target[tile]) return;
+    vertices.forEach((start, index) => {
+      const end = vertices[(index + 1) % 3];
+      const key = [Math.min(start, end), Math.max(start, end)].join("/");
+      if (edges.has(key)) edges.delete(key);
+      else edges.set(key, [start, end]);
+    });
+  });
+  return [...edges.values()];
+}
+
+function createGame(levelIndex) {
+  const level = LEVELS[levelIndex];
+  const board = makeBoard(level.size);
+  const target = Uint8Array.from(level.goal.join(""), Number);
+  const marks = { ".": 0, "+": 1, "-": -1 };
+  const slots = level.matches.join("").match(/.{3}/g).map(group => Array.from(group, char => marks[char]));
+  const side = 660 / board.size;
+  const points = board.points.map(({ x, y }) => ({ x: WIDTH / 2 + x * side, y: 47 + y * side }));
+  const tiles = board.triangles.map(({ vertices, row, column }, index) => {
+    const corners = vertices.map(vertex => points[vertex]);
+    const center = {
+      x: corners.reduce((sum, point) => sum + point.x, 0) / 3,
+      y: corners.reduce((sum, point) => sum + point.y, 0) / 3,
+    };
+    const local = corners.map(({ x, y }) => ({ x: x - center.x, y: y - center.y }));
+    return {
+      row, column, index, corners, center, local,
+      plate: paintPlate(local, side, index),
+      angle: 0, fromAngle: 0, tweenStart: 0,
+    };
+  });
+  return {
+    levelIndex, board, side, points, tiles, target, slots,
+    targetEdges: boundaryEdges(board, target),
+    turns: Array(tiles.length).fill(0),
+    history: [], hovered: -1, focused: -1,
+    checked: null, solved: null, fire: null,
+  };
+}
+
+function paintPlate(points, side, index) {
+  const surface = document.createElement("canvas");
+  const size = Math.ceil(side * 1.44);
+  surface.width = surface.height = size * 2;
+  const brush = surface.getContext("2d");
+  brush.setTransform(2, 0, 0, 2, size, size);
+  const vertices = points.map(({ x, y }) => ({ x: x * .952, y: y * .952 }));
+  const tint = Math.floor(hash(index + 11) * 11) - 5;
+  const gradient = brush.createLinearGradient(-side * .48, -side * .47, side * .43, side * .48);
+  gradient.addColorStop(0, `hsl(${30 + tint / 4} 51% ${72 + tint * .53}%)`);
+  gradient.addColorStop(.48, `hsl(${29 + tint / 4} 48% ${62 + tint * .53}%)`);
+  gradient.addColorStop(1, `hsl(${25 + tint / 4} 45% ${51 + tint * .45}%)`);
+  polygon(brush, points.map(({ x, y }) => ({ x: x * .974, y: y * .974 + side * .021 })));
+  brush.fillStyle = "#432a21";
+  brush.fill();
+  brush.save();
+  polygon(brush, vertices);
+  brush.fillStyle = gradient;
+  brush.fill();
+  brush.clip();
+  const slant = (hash(index + 811) - .48) * side * .5;
+
+  for (let i = 0; i < 43; i++) {
+    const grain = index * 43 + i;
+    const y = (i / 42 - .54) * side * 1.65;
+    const wave = Math.sin(i * .23 + index) * side * .07;
+    brush.beginPath();
+    brush.moveTo(-side * .65, y - slant);
+    brush.bezierCurveTo(-side * .32, y + wave - slant * .45, side * .18, y - wave, side * .65, y + slant);
+    brush.strokeStyle = i % 5 === 0 ? `rgba(255,221,167,${.12 + hash(grain) * .18})` : `rgba(83,40,19,${.07 + hash(grain) * .17})`;
+    brush.lineWidth = .48 + hash(grain + 1000) * .65;
+    brush.stroke();
+  }
+  brush.restore();
+  brush.lineJoin = "round";
+  vertices.forEach((a, i) => {
+    const b = vertices[(i + 1) % 3];
+    const lit = b.x > a.x;
+    stroke(brush, a, b, lit ? "#f6d5a398" : "#573021a5", side * .014);
+  });
+  return { surface, size };
+}
+
+function slotLine(local, slot, direction, side) {
+  const a = local[slot];
+  const b = local[(slot + 1) % 3];
+  const inside = ({ x, y }) => ({ x: x * .842, y: y * .842 });
+  const start = inside(between(a, b, .11));
+  const end = inside(between(a, b, .89));
+  const head = direction < 0 ? end : start;
+  const tail = direction < 0 ? start : end;
+  return { start, end, head, tail: between(head, tail, .98), width: side * .045 };
+}
+
+function paintMatch(context, line, direction, burn, seed) {
+  const { start, end, head, tail, width } = line;
+  const shift = (p, y) => ({ x: p.x, y: p.y + y });
+  stroke(context, shift(start, width * .47), shift(end, width * .47), "#e3b9859c", width * 2.28);
+  stroke(context, start, end, "#513026", width * 2.14);
+  stroke(context, shift(start, -width * .18), shift(end, -width * .18), "#2d1d1b", width * 1.56);
+  if (!direction) return;
+
+  const progress = burn?.progress ?? 0;
+  if (progress > 0) paintCharredMatch(context, line, burn, seed);
+  if (progress === 1) return;
+
+  if (progress > 0) {
+    const dx = tail.x - head.x;
+    const dy = tail.y - head.y;
+    const length = Math.hypot(dx, dy);
+    const cut = between(head, tail, progress);
+    const padding = width * 2.8;
+    const offset = { x: -dy * padding / length, y: dx * padding / length };
+    const edge = { x: tail.x + dx * padding / length, y: tail.y + dy * padding / length };
+    context.save();
+    polygon(context, [
+      { x: cut.x + offset.x, y: cut.y + offset.y },
+      { x: cut.x - offset.x, y: cut.y - offset.y },
+      { x: edge.x - offset.x, y: edge.y - offset.y },
+      { x: edge.x + offset.x, y: edge.y + offset.y },
+    ]);
+    context.clip();
+  }
+  stroke(context, shift(head, width * .15), shift(tail, width * .15), "#130d09", width * 1.35);
+  stroke(context, head, tail, "#d19a61", width * 1.06);
+  stroke(context, shift(head, -width * .17), shift(tail, -width * .17), "#f2d59c", width * .43);
+
+  const headEnd = between(head, tail, .14);
+  stroke(context, shift(head, width * .16), shift(headEnd, width * .16), "#70241e", width * 1.7);
+  stroke(context, head, headEnd, "#b94438", width * 1.48);
+  stroke(context, shift(head, -width * .26), shift(headEnd, -width * .26), "#e27b5e", width * .44);
+  if (progress > 0) context.restore();
+}
+
+function paintCharredMatch(context, { head, tail, width }, burn, seed) {
+  const length = Math.hypot(tail.x - head.x, tail.y - head.y);
+  const front = length * burn.progress;
+  const curve = (hash(seed + 718) - .5) * width * .8;
+  const bend = portion => curve * portion ** 2 + Math.sin(portion * 11 + seed) * width * .075;
+  const top = [];
+  const bottom = [];
+  for (const [index, portion] of [0, .025, .065, .116, .16, .23, .37, .49, .63, .74, .83, .91, .965, .994].entries()) {
+    const ragged = hash(seed * 17 + index);
+    const tip = index === 0 || index === 13;
+    const headCap = index > 0 && index < 4;
+    const thickness = width * (tip ? .09 : headCap ? .43 + ragged * .10 : .23 + ragged * .11);
+    const x = portion * length;
+    const y = bend(portion);
+    top.push({ x, y: y - thickness });
+    bottom.push({ x, y: y + thickness * (.78 + hash(seed * 19 + index) * .32) });
+  }
+  context.save();
+  context.translate(head.x, head.y);
+  context.rotate(Math.atan2(tail.y - head.y, tail.x - head.x));
+  context.beginPath();
+  context.rect(-width, -width * 2, front + width, width * 4);
+  context.clip();
+
+  polygon(context, top.concat(bottom.reverse()));
+  const carbon = context.createLinearGradient(0, -width * .58, 0, width * .54);
+  carbon.addColorStop(0, "#aa9f90");
+  carbon.addColorStop(.32, "#696259");
+  carbon.addColorStop(.63, "#312d29");
+  carbon.addColorStop(1, "#151212");
+  context.fillStyle = carbon;
+  context.fill();
+  context.strokeStyle = "#181513b0";
+  context.lineWidth = width * .11;
+  context.stroke();
+  context.clip();
+
+  const headShade = context.createLinearGradient(0, 0, length * .22, 0);
+  headShade.addColorStop(0, "#151211e8");
+  headShade.addColorStop(.55, "#221f1ccb");
+  headShade.addColorStop(1, "#221f1c00");
+  context.fillStyle = headShade;
+  context.fillRect(0, -width, length * .22, 2 * width);
+  for (let flake = 0; flake < 21; flake++) {
+    const id = seed * 31 + flake;
+    const portion = .025 + hash(id + 521) * .94;
+    if (portion * length >= front) continue;
+    const x = portion * length;
+    const y = bend(portion) + (hash(id + 523) - .65) * width * .58;
+    context.fillStyle = flake % 3 ? "#d6cfc173" : "#100d0dc9";
+    context.fillRect(x, y, width * (.08 + hash(id + 541) * .46), width * (.075 + hash(id + 542) * .14));
+  }
+  if (burn.heat > 0) {
+    const tip = { x: Math.min(front - width * .09, length * .978), y: bend(burn.progress) };
+    glow(context, tip, width * .83, `rgba(255,151,62,${burn.heat * .83})`, `rgba(194,55,21,${burn.heat * .47})`);
+  }
+  context.restore();
+}
+
+function drawBoardBase() {
+  const { points, board } = game;
+  const apex = points[0];
+  const left = points[board.source];
+  const right = points.at(-1);
+  ctx.save();
+  ctx.translate(WIDTH / 2, left.y + 28);
+  ctx.scale(1, .105);
+  glow(ctx, { x: 0, y: 0 }, 392, "#000d", "#0009");
+  ctx.restore();
+  polygon(ctx, [
+    { x: apex.x, y: apex.y - 4 }, { x: right.x + 7, y: right.y + 8 }, { x: left.x - 7, y: left.y + 8 },
+  ]);
+  ctx.fillStyle = "#382923";
+  ctx.fill();
+  polygon(ctx, [
+    { x: left.x - 12, y: left.y + 3 }, { x: right.x + 12, y: right.y + 3 },
+    { x: right.x + 21, y: right.y + 17 }, { x: left.x - 21, y: left.y + 17 },
+  ]);
+  const lip = ctx.createLinearGradient(0, left.y, 0, left.y + 24);
+  lip.addColorStop(0, "#926443");
+  lip.addColorStop(.44, "#664332");
+  lip.addColorStop(.48, "#3d2a26");
+  lip.addColorStop(1, "#231a1c");
+  ctx.fillStyle = lip;
+  ctx.fill();
+  stroke(ctx, { x: left.x - 20, y: left.y + 17 }, { x: right.x + 20, y: right.y + 17 }, "#835c4166", 1.4);
+}
+
+function drawTile(tile, angle, moving, activeBurns) {
+  const { center, local, index, plate } = tile;
+  const goal = game.target[index];
+  const isExtra = game.checked?.burned[index] && !goal;
+  const isMissing = game.checked && goal && !game.checked.burned[index];
+  const scale = moving ? 1 - .10 * Math.abs(Math.sin(angle * 1.5)) : 1;
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  ctx.rotate(angle);
+  ctx.scale(scale, scale);
+  ctx.drawImage(plate.surface, -plate.size / 2, -plate.size / 2, plate.size, plate.size);
+
+  const active = activeBurns.get(index);
+  if (goal || isExtra || game.hovered === index || game.focused === index) {
+    polygon(ctx, local.map(({ x, y }) => ({ x: x * .946, y: y * .946 })));
+    if (goal && !moving) {
+      ctx.fillStyle = "#b45a232d";
+      ctx.fill();
+    }
+    if (isMissing) {
+      ctx.fillStyle = "#6e36194a";
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = "#ffd08b76";
+      ctx.lineWidth = 1;
+      const half = game.side / 2;
+      for (let x = -half * 2; x < half * 2; x += 8) {
+        ctx.beginPath();
+        ctx.moveTo(x, -half);
+        ctx.lineTo(x + 2 * half, half);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (isExtra) {
+      ctx.fillStyle = "#345f9f85";
+      ctx.fill();
+      ctx.strokeStyle = "#a7ccff";
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
+    if (!game.solved && !isPlaying() && (game.hovered === index || game.focused === index)) {
+      ctx.fillStyle = "#fff2bf25";
+      ctx.fill();
+      if (game.focused === index) {
+        ctx.strokeStyle = "#fff1bb";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+  }
+
+  ctx.lineCap = "round";
+  game.slots[index].forEach((direction, slot) => {
+    paintMatch(ctx, slotLine(local, slot, direction, game.side), direction, active?.get(slot), index * 3 + slot);
+  });
+  ctx.restore();
+}
+
+function drawTargetOutline(context, points, width) {
+  context.save();
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  context.beginPath();
+  for (const [start, end] of game.targetEdges) {
+    context.moveTo(points[start].x, points[start].y);
+    context.lineTo(points[end].x, points[end].y);
+  }
+  context.strokeStyle = "#562d22";
+  context.lineWidth = width * 2.6;
+  context.stroke();
+  context.strokeStyle = "#ffad55";
+  context.lineWidth = width;
+  context.stroke();
+  context.restore();
+}
+
+function drawGuide() {
+  const { board, target } = game;
+  const { width, height } = preview.getBoundingClientRect();
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  preview.width = Math.round(width * pixelRatio);
+  preview.height = Math.round(height * pixelRatio);
+  previewCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  const side = Math.min(width - 19, (height - 17) * 2 / Math.sqrt(3)) / board.size;
+  const points = board.points.map(({ x, y }) => ({ x: width / 2 + x * side, y: 8 + y * side }));
+  board.triangles.forEach(({ vertices }, index) => {
+    polygon(previewCtx, vertices.map(vertex => points[vertex]));
+    previewCtx.fillStyle = target[index] ? "#b46f3d" : "#29282e";
+    previewCtx.fill();
+    previewCtx.strokeStyle = target[index] ? "#77492e" : "#3e3940";
+    previewCtx.lineWidth = .75;
+    previewCtx.stroke();
+  });
+  drawTargetOutline(previewCtx, points, 1);
+  const { x, y } = points[board.source];
+  glow(previewCtx, { x, y }, 9, "#ffad56", "#ff8a3680");
+  previewCtx.beginPath();
+  previewCtx.arc(x, y, 2.4, 0, 2 * Math.PI);
+  previewCtx.fillStyle = "#ffe7b6";
+  previewCtx.fill();
+}
+
+function matchOnBoard(match) {
+  const { tile, slot } = match;
+  const { center, local } = game.tiles[tile];
+  const line = slotLine(local, slot, game.slots[tile][slot], game.side);
+  const angle = game.turns[tile] * TURN;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const world = ({ x, y }) => ({ x: center.x + x * cos - y * sin, y: center.y + x * sin + y * cos });
+  return { ...match, start: world(line.head), end: world(line.tail), junction: game.points[match.head] };
+}
+
+function startFire(result) {
+  const matches = [];
+  for (const match of result.ignited) {
+    const route = matchOnBoard(match);
+    matches.push({ ...route, feed: matches[match.incoming]?.end ?? route.junction });
+  }
+  const now = performance.now();
+  const start = game.tiles.reduce((latest, tile) => Math.max(latest, tile.tweenStart + TURN_DURATION), now);
+  const lead = 410;
+  const stride = clamp(8700 / Math.max(matches.length, 1), 112, 285);
+  const transfer = Math.min(68, stride * .27);
+  game.fire = {
+    start, lead, stride, transfer, matches, result,
+    duration: lead + matches.length * stride + (matches.length ? SMOKE_DURATION : 260),
+    finished: false,
+  };
+  game.checked = null;
+  game.solved = null;
+  game.hovered = -1;
+  if (reducedMotion.matches) finishFire();
+  updateControls();
+  requestDraw();
+}
+
+function finishFire() {
+  const { result } = game.fire;
+  game.fire.finished = true;
+  if (result.comparison.exact) game.solved = result;
+  else game.checked = result;
+}
+
+function fireProgress(now) {
+  const active = new Map();
+  if (!game.fire) return active;
+  const { start, matches, lead, stride, transfer, finished, duration } = game.fire;
+  const elapsed = finished ? duration : Math.min(now - start, duration);
+  for (const [index, match] of matches.entries()) {
+    const age = elapsed - lead - index * stride;
+    if (age < 0) break;
+    const burn = {
+      age,
+      progress: clamp((age - transfer) / (stride - transfer)),
+      heat: clamp(1 - Math.max(age - stride, 0) / EMBER_DURATION),
+    };
+    if (!active.has(match.tile)) active.set(match.tile, new Map());
+    active.get(match.tile).set(match.slot, burn);
+  }
+  return active;
+}
+
+function drawFlame(point, age, strength, seed, direction = 0) {
+  if (strength < .03) return;
+  const phase = age / 56 + hash(seed + 248) * 2 * Math.PI;
+  const flicker = Math.sin(phase * 1.31) * .11 + Math.sin(phase * 2.43 + .4) * .07;
+  const height = clamp(game.side * .15, 11, 18) * (.69 + .31 * strength + flicker);
+  const width = height * (.174 + Math.sin(phase * 1.53) * .018);
+  const lean = height * (.21 * direction + .14 * Math.sin(phase) + .08 * Math.cos(phase * 1.88));
+
+  ctx.save();
+  ctx.translate(point.x, point.y);
+  ctx.globalAlpha = strength;
+  glow(ctx, { x: 0, y: -height * .16 }, height * 1.22, "#ffb05856", "#ec65131c");
+
+  const cone = ctx.createLinearGradient(0, -height, 0, 2);
+  cone.addColorStop(0, "#c54a1b05");
+  cone.addColorStop(.20, "#e96a1d97");
+  cone.addColorStop(.51, "#ffd080f4");
+  cone.addColorStop(.81, "#fff0c5fd");
+  cone.addColorStop(.92, "#f1b078a3");
+  cone.addColorStop(1, "#778e9db8");
+  ctx.fillStyle = cone;
+  ctx.beginPath();
+  ctx.moveTo(-width * .74, .3);
+  ctx.bezierCurveTo(-width * 1.62, -height * .27, lean * .22 - width * .42, -height * .48, lean, -height);
+  ctx.bezierCurveTo(lean + width * .72, -height * .77, lean * .61 + width * 1.05, -height * .42, width * .68, -.25);
+  ctx.quadraticCurveTo(-width * .06, 1.9, -width * .74, .3);
+  ctx.fill();
+
+  const core = ctx.createLinearGradient(0, -height * .70, 0, 1);
+  core.addColorStop(0, "#ffde9060");
+  core.addColorStop(.65, "#fff5ceef");
+  core.addColorStop(1, "#fbd68a10");
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.moveTo(-width * .46, 0);
+  ctx.bezierCurveTo(-width * .76, -height * .16, lean * .38 - width * .22, -height * .44, lean * .59, -height * .70);
+  ctx.bezierCurveTo(lean * .60 + width * .48, -height * .51, width * .72, -height * .16, width * .34, -.4);
+  ctx.quadraticCurveTo(0, .8, -width * .46, 0);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawSmoke(point, age, seed) {
+  const life = age / SMOKE_DURATION;
+  if (life <= 0 || life >= 1) return;
+  const drift = Math.sin(seed * 2.1 + life * 5) * (3 + life * 3);
+  const foot = point.y - life * 10;
+  const tip = foot - (4 + life * 19);
+  const haze = ctx.createLinearGradient(0, foot + 1, 0, tip);
+  haze.addColorStop(0, "#a29b92a0");
+  haze.addColorStop(.45, "#c2b9ab76");
+  haze.addColorStop(1, "#c8c0b700");
+  ctx.save();
+  ctx.globalAlpha = Math.min(life * 7, (1 - life) ** 1.35) * .48;
+  ctx.lineWidth = 1.15 + life * 2.5;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = haze;
+  ctx.shadowColor = "#c8c4bb91";
+  ctx.shadowBlur = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(point.x + drift * .1, foot);
+  ctx.bezierCurveTo(point.x - drift, mix(foot, tip, .36), point.x + drift * 1.4, mix(foot, tip, .64), point.x + drift, tip);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSource(now) {
+  const source = game.points[game.board.source];
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  glow(ctx, source, 19, "#ffae557d", "#d76b384b");
+  ctx.beginPath();
+  ctx.arc(source.x, source.y, 3.6, 0, 2 * Math.PI);
+  ctx.fillStyle = "#ffebae";
+  ctx.fill();
+  if (isPlaying()) {
+    const age = now - game.fire.start;
+    if (age >= 0 && age < game.fire.lead) {
+      drawFlame(source, age, Math.min(1, (game.fire.lead - age) / 125), 2);
+    }
+  }
+  ctx.restore();
+}
+
+function drawAdvancingFlame(now, burns) {
+  const { start, lead, stride, transfer, matches } = game.fire;
+  const current = Math.floor((now - start - lead) / stride);
+  const smokeCount = Math.ceil(SMOKE_DURATION / stride);
+  for (let index = Math.max(0, current - smokeCount); index < Math.min(current, matches.length); index++) {
+    drawSmoke(matches[index].end, now - start - lead - (index + 1) * stride, index);
+  }
+  const match = matches[current];
+  if (!match) return;
+  const burn = burns.get(match.tile)?.get(match.slot);
+  if (!burn) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  if (burn.age < transfer) {
+    const progress = burn.age / transfer;
+    const crossed = progress > .5;
+    const point = crossed
+      ? between(match.junction, match.start, (progress - .5) * 2)
+      : between(match.feed, match.junction, progress * 2);
+    glow(ctx, point, 6.5, "#ffe9b0c5", "#ee732b54");
+  } else {
+    const point = between(match.start, match.end, burn.progress);
+    const lean = (match.end.x - match.start.x) / game.side;
+    const strength = .66 + .34 * Math.sin(Math.PI * burn.progress);
+    drawFlame(point, burn.age, strength, match.tile * 3 + match.slot + 3, lean);
+  }
+  ctx.restore();
+}
+
+function draw(now) {
+  frame = 0;
+  if (isPlaying() && (reducedMotion.matches || now >= game.fire.start + game.fire.duration)) {
+    finishFire();
+    updateControls();
+  }
+  ctx.clearRect(0, 0, WIDTH, HEIGHT);
+  drawBoardBase();
+  const burns = fireProgress(now);
+  const moving = [];
+  for (const tile of game.tiles) {
+    const progress = clamp((now - tile.tweenStart) / TURN_DURATION);
+    if (tile.tweenStart && progress < 1 && !reducedMotion.matches) {
+      const ease = 1 - (1 - progress) ** 3;
+      moving.push({ tile, angle: mix(tile.fromAngle, tile.angle, ease) });
+    } else {
+      drawTile(tile, tile.angle, false, burns);
+    }
+  }
+  for (const { tile, angle } of moving) drawTile(tile, angle, true, burns);
+  drawTargetOutline(ctx, game.points, 2.25);
+  drawSource(now);
+  if (isPlaying()) drawAdvancingFlame(now, burns);
+  if (moving.length || isPlaying()) requestDraw();
+}
+
+function requestDraw() {
+  if (!frame) frame = requestAnimationFrame(draw);
+}
+
+function resize() {
+  if (!game) return;
+  const { width } = canvas.getBoundingClientRect();
+  const scale = Math.min(window.devicePixelRatio || 1, 2) * width / WIDTH;
+  canvas.width = Math.round(WIDTH * scale);
+  canvas.height = Math.round(HEIGHT * scale);
+  ctx.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
+  drawGuide();
+  requestDraw();
+}
+
+function renderButtons() {
+  const source = game.points[game.board.source];
+  const label = document.querySelector(".source-label");
+  label.style.left = (source.x - 32) * 100 / WIDTH + "%";
+  label.style.top = (source.y - 9) * 100 / HEIGHT + "%";
+  const buttons = game.tiles.map(tile => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tile";
+    button.dataset.tile = tile.index;
+    button.tabIndex = tile.index === (game.board.size - 1) ** 2 ? 0 : -1;
+    const xs = tile.corners.map(point => point.x);
+    const ys = tile.corners.map(point => point.y);
+    const left = Math.min(...xs);
+    const top = Math.min(...ys);
+    const width = Math.max(...xs) - left;
+    const height = Math.max(...ys) - top;
+    button.style.left = left * 100 / WIDTH + "%";
+    button.style.top = top * 100 / HEIGHT + "%";
+    button.style.width = width * 100 / WIDTH + "%";
+    button.style.height = height * 100 / HEIGHT + "%";
+    button.style.clipPath = "polygon(" + tile.corners.map(({ x, y }) => {
+      return (x - left) * 100 / width + "% " + (y - top) * 100 / height + "%";
+    }).join(",") + ")";
+    updateTileLabel(button, tile.index);
+    return button;
+  });
+  tileLayer.replaceChildren(...buttons);
+}
+
+function updateTileLabel(button, index) {
+  const { row, column, local } = game.tiles[index];
+  const positions = local[0].y < local[1].y ? ["右斜边", "底边", "左斜边"] : ["顶边", "右斜边", "左斜边"];
+  const descriptions = game.slots[index].map((direction, slot) => {
+    if (!direction) return "";
+    const edge = (slot + game.turns[index]) % 3;
+    const from = local[direction > 0 ? edge : (edge + 1) % 3];
+    const to = local[direction > 0 ? (edge + 1) % 3 : edge];
+    const axis = Math.abs(from.y - to.y) < .1 ? (from.x < to.x ? "右" : "左") : (from.y < to.y ? "下" : "上");
+    return positions[edge] + "火柴朝" + axis + "传火";
+  }).filter(Boolean);
+  button.setAttribute("aria-label", [
+    "第" + (row + 1) + "层第" + (column + 1) + "格",
+    game.target[index] ? "目标格" : "目标外",
+    ...descriptions,
+  ].join("，"));
+}
+
+function isPlaying() {
+  return Boolean(game.fire && !game.fire.finished);
+}
+
+function updateControls() {
+  const solved = !!game.solved;
+  const playing = isPlaying();
+  const locked = solved || playing;
+  const changed = game.history.length > 0;
+  const checked = game.checked?.comparison;
+  ui.moves.value = game.history.length;
+  ui["extra-legend"].hidden = !checked?.extra;
+  ui.submit.textContent = playing ? "燃烧中…" : solved ? "重播燃烧" : "点火验证";
+  ui.submit.disabled = playing;
+  ui.undo.disabled = !changed || locked;
+  ui.reset.disabled = !changed && !checked && !locked;
+  if (tileLayer.hasAttribute("data-locked") !== locked) {
+    tileLayer.toggleAttribute("data-locked", locked);
+    [...tileLayer.children].forEach(button => button.setAttribute("aria-disabled", locked));
+  }
+
+  let title = "调整火柴路线";
+  let detail = "排好路线后，点火查看实际燃烧范围。";
+  const state = playing ? "playing" : solved ? "success" : checked ? "incorrect" : "ready";
+  if (playing) {
+    title = "正在试烧";
+    detail = game.fire.matches.length ? "火沿接通的火柴逐根蔓延，烧完后判定结果。" : "正在检查火源能否点燃火柴。";
+  } else if (solved) {
+    title = "范围完全吻合";
+    detail = "成功点燃全部 " + game.solved.ignited.length + " 根连通火柴。";
+  } else if (checked) {
+    title = "范围尚未吻合";
+    const missing = checked.missing ? "斜纹漏烧 " + checked.missing + " 格" : "";
+    const extra = checked.extra ? "蓝色越界 " + checked.extra + " 格" : "";
+    detail = [game.checked.ignited.length ? "" : "火源没接上火柴头", missing, extra].filter(Boolean).join("，");
+  }
+  ui.status.dataset.state = state;
+  ui["status-title"].textContent = title;
+  ui["status-detail"].textContent = detail;
+}
+
+function loadLevel(index) {
+  if (frame) cancelAnimationFrame(frame);
+  frame = 0;
+  game = createGame(index);
+  levelButtons.forEach((button, i) => button.setAttribute("aria-pressed", i === index));
+  ui["target-count"].textContent = game.target.reduce((total, value) => total + value, 0) + " 格";
+  renderButtons();
+  updateControls();
+  resize();
+}
+
+function rotate(index, direction) {
+  const tile = game.tiles[index];
+  const now = performance.now();
+  const progress = clamp((now - tile.tweenStart) / TURN_DURATION);
+  const inMotion = tile.tweenStart && progress < 1 && !reducedMotion.matches;
+  tile.fromAngle = inMotion ? mix(tile.fromAngle, tile.angle, 1 - (1 - progress) ** 3) : tile.angle;
+  tile.angle += direction * TURN;
+  tile.tweenStart = now;
+  game.turns[index] = (game.turns[index] + direction + 3) % 3;
+  game.checked = null;
+  game.fire = null;
+  updateTileLabel(tileLayer.children[index], index);
+  updateControls();
+  requestDraw();
+}
+
+tileLayer.addEventListener("click", event => {
+  const button = event.target.closest(".tile");
+  if (game.solved || isPlaying() || !button) return;
+  const index = Number(button.dataset.tile);
+  game.history.push(index);
+  rotate(index, 1);
+});
+tileLayer.addEventListener("pointerover", event => {
+  const button = event.target.closest(".tile");
+  if (!button || event.pointerType === "touch" || game.solved || isPlaying()) return;
+  game.hovered = Number(button.dataset.tile);
+  requestDraw();
+});
+tileLayer.addEventListener("pointerout", event => {
+  if (game.hovered === -1) return;
+  game.hovered = -1;
+  requestDraw();
+});
+tileLayer.addEventListener("focusin", event => {
+  const button = event.target.closest(".tile");
+  if (!button) return;
+  const previous = tileLayer.querySelector('[tabindex="0"]');
+  if (previous) previous.tabIndex = -1;
+  button.tabIndex = 0;
+  game.focused = button.matches(":focus-visible") ? Number(button.dataset.tile) : -1;
+  requestDraw();
+});
+tileLayer.addEventListener("focusout", () => {
+  game.focused = -1;
+  requestDraw();
+});
+tileLayer.addEventListener("keydown", event => {
+  const directions = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+  const direction = directions[event.key];
+  const index = Number(event.target.dataset.tile);
+  if (!direction || !Number.isInteger(index)) return;
+  event.preventDefault();
+  const [x, y] = direction;
+  const { center } = game.tiles[index];
+  let best, score = Infinity;
+  for (const tile of game.tiles) {
+    const dx = tile.center.x - center.x;
+    const dy = tile.center.y - center.y;
+    const forward = dx * x + dy * y;
+    if (forward < .1) continue;
+    const across = Math.abs(dx * y - dy * x);
+    const distance = forward + across * 1.83;
+    if (distance < score) {
+      best = tile;
+      score = distance;
+    }
+  }
+  if (best) tileLayer.children[best.index].focus();
+});
+
+ui.submit.addEventListener("click", () => {
+  if (isPlaying()) return;
+  if (game.solved) {
+    startFire(game.solved);
+    return;
+  }
+  const result = spreadFire(game.board, game.slots, game.turns);
+  startFire({ ...result, comparison: compareBurn(result.burned, game.target) });
+});
+ui.undo.addEventListener("click", () => {
+  if (!game.solved && !isPlaying() && game.history.length) rotate(game.history.pop(), -1);
+});
+ui.reset.addEventListener("click", () => loadLevel(game.levelIndex));
+levelButtons.forEach((button, index) => button.addEventListener("click", () => loadLevel(index)));
+reducedMotion.addEventListener("change", () => {
+  updateControls();
+  requestDraw();
+});
+
+loadLevel(0);
+new ResizeObserver(resize).observe(canvas);
+</script>
+</body>
+</html>
